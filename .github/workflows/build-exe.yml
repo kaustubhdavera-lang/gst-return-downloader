@@ -1,0 +1,65 @@
+# Builds the Windows app on GitHub's own Windows machine and publishes it
+# as a GitHub Release ("GST Downloader.zip"). Runs on every push to main,
+# or by hand from the Actions tab (Run workflow).
+name: Build Windows exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Run offline tests
+        run: python tests/test_offline.py
+
+      - name: Build exe
+        run: >
+          python -m PyInstaller --noconfirm --clean --windowed
+          --name "GST Downloader"
+          --add-data "ui;ui"
+          --collect-submodules webview
+          main.py
+
+      - name: Make zip
+        shell: pwsh
+        run: |
+          Copy-Item README.md "dist/GST Downloader/README.md"
+          Compress-Archive -Path "dist/GST Downloader" -DestinationPath "GST-Downloader-Windows.zip"
+
+      - name: Keep the zip on the run page
+        uses: actions/upload-artifact@v4
+        with:
+          name: GST-Downloader-Windows
+          path: GST-Downloader-Windows.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: GST Downloader v1.0.${{ github.run_number }} (Windows)
+          body: |
+            Windows app, ready to run. No Python needed.
+
+            1. Download **GST-Downloader-Windows.zip** below and unzip it.
+            2. Open the folder and double-click **GST Downloader.exe**.
+            3. If Windows shows "Windows protected your PC", click **More info → Run anyway** (the app is not code-signed).
+
+            Google Chrome must be installed. On first start the app creates a blank clients.xlsx and config.json next to the exe.
+          files: GST-Downloader-Windows.zip
